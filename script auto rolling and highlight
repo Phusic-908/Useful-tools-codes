@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>📝 Shuyan Wang - Speech Assistant</title>
-    <style>  
+    <title>📝 Speech Assistant - Import Script</title>
+    <style>
         body {
             margin: 0;
             padding: 20px;
@@ -26,6 +26,69 @@
             color: #333;
             font-size: 24px;
             margin-bottom: 20px;
+        }
+        
+        .import-panel {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 15px;
+            margin-bottom: 20px;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .import-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            font-weight: 600;
+            color: #007aff;
+        }
+        
+        .import-header:hover {
+            opacity: 0.8;
+        }
+        
+        .import-content {
+            display: none;
+            margin-top: 15px;
+        }
+        
+        .import-content.show {
+            display: block;
+        }
+        
+        textarea {
+            width: 100%;
+            height: 200px;
+            padding: 12px;
+            font-size: 16px;
+            font-family: monospace;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            resize: vertical;
+            box-sizing: border-box;
+        }
+        
+        .import-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .import-buttons button {
+            padding: 8px 20px;
+            font-size: 14px;
+            min-width: auto;
+        }
+        
+        .import-buttons button.import {
+            background: #34c759;
+        }
+        
+        .import-buttons button.reset-script {
+            background: #ff3b30;
         }
         
         .voice-status {
@@ -107,7 +170,7 @@
         }
         
         .speech-text {
-            max-height: 55vh;
+            max-height: 45vh;
             overflow-y: auto;
             padding: 15px;
             border: 2px solid #e0e0e0;
@@ -201,11 +264,42 @@
             border-radius: 10px;
             font-size: 15px;
         }
+        
+        .sentence-count {
+            color: #666;
+            font-size: 14px;
+            margin-top: 10px;
+            text-align: center;
+        }
+        
+        .rule-note {
+            font-size: 12px;
+            color: #888;
+            margin-top: 8px;
+            text-align: center;
+        }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>🎤 Shuyan Wang - Speech Assistant</h1>
+        <h1>🎤 Speech Assistant</h1>
+        
+        <!-- 导入面板 -->
+        <div class="import-panel">
+            <div class="import-header" id="import-header">
+                <span>📄 Import Script (click to expand)</span>
+                <span>▼</span>
+            </div>
+            <div class="import-content" id="import-content">
+                <textarea id="script-input" placeholder="Paste your speech script here...&#10;&#10;✨ Rule: Split by period (.) only&#10;   Each sentence must end with a period to be recognized as a separate line.&#10;&#10;Example:&#10;Good morning everyone.&#10;Today I want to talk about innovation.&#10;Thank you for listening."></textarea>
+                <div class="import-buttons">
+                    <button id="import-btn" class="import">📋 Import & Split</button>
+                    <button id="reset-default-btn" class="reset-script">↺ Restore Default</button>
+                </div>
+                <div class="sentence-count" id="sentence-count-display"></div>
+                <div class="rule-note">✏️ Split rule: Each sentence ends with a period (.)</div>
+            </div>
+        </div>
         
         <div class="voice-status">
             <div class="mic-icon" id="mic-icon">🎤</div>
@@ -231,33 +325,75 @@
         </div>
         
         <div class="stats">
-            <span>📌 Current: <span id="current-sentence">1</span>/<span id="total-sentences">47</span></span>
+            <span>📌 Current: <span id="current-sentence">1</span>/<span id="total-sentences">0</span></span>
             <span>🎯 Status: <span id="status-text">Ready</span></span>
         </div>
     </div>
 
     <script>
-        // ==================== YOUR SPEECH SCRIPT ====================
-        const speechLines = [
-            "Paste your script here",
-            "Every sentence you want to split should be quoted by a couple of double quotation marks"
-];
-        // State variables
-        let currentIndex = 0;
-        let sentenceElements = [];
-        let recognition = null;
-        let isListening = false;
+        // ==================== DEFAULT SCRIPT ====================
+        const defaultSpeechLines = [
+            "So why does Al Jazeera consistently take this side?",
+            "What power do they have?",
+            "Let's compare the context of foundation of these two media.",
+            "Unlike private media, the BBC is uniquely bound by its Royal Charter, which legally requires it to maintain political impartiality.",
+            "Furthermore, because it is funded by the public through the TV License fee, it has a fundamental obligation to represent all perspectives fairly.",
+            "Simply put, the BBC isn't supposed to pick a side—",
+            "that's the side I agree with.",
+            "However, Al Jazeera is based in Qatar, a country that has no diplomatic relations with Israel and has historically supported the Palestinian cause.",
+            "Al Jazeera, as a state-funded media organization, its overall direction does not contradict Qatari foreign policy.",
+            "Furthermore, Al Jazeera was created with a clear mission: to give Arabs a voice.",
+            "Before Al Jazeera, Middle Eastern news was dominated by Western outlets like the BBC or CNN.",
+            "Al Jazeera instead tells stories from an Arab perspective.",
+            "Overall, the media hides Israel's evidence — like audio recordings and missile analysis suggesting a Palestinian rocket.",
+            "It hides alternative explanations, never mentioning that the explosion might have been caused by a misfired Palestinian rocket.",
+            "And it hides context that complicates the story — like the possibility of Hamas military activity near hospitals."
+        ];
         
-        // Tracking
-        let matchScore = 0;
-        let consecutiveMatches = 0;
-        let lastJumpTime = 0;
+        // Current speech
+        let speechLines = [...defaultSpeechLines];
         
-        const JUMP_COOLDOWN = 1500;  // 1.5 seconds cooldown
-        const MATCH_THRESHOLD = 0.5;  // 50% match to trigger
+        // ==================== SMART SPLIT (by English . or Chinese 。) ====================
+    function smartSplitByPeriod(text) {
+        let sentences = [];
+    
+        // 使用正则表达式：匹配英文句号 . 或中文句号 。
+        // (?<=[.。]) 表示在 . 或 。 后面进行分割，保留句号
+        let parts = text.split(/(?<=[.。])/);
+    
+        for (let part of parts) {
+            let trimmed = part.trim();
+            if (trimmed.length > 0) {
+             sentences.push(trimmed);
+         }
+     }
+    
+    return sentences;
+}
         
-        // ==================== Initialize Speech ====================
-        function initSpeech() {
+        // ==================== Import Script ====================
+        function importScript(text) {
+            let newLines = smartSplitByPeriod(text);
+            if (newLines.length === 0) {
+                alert('No sentences detected. Please make sure each sentence ends with a period (.)');
+                return false;
+            }
+            speechLines = newLines;
+            updateSpeechDisplay();
+            document.getElementById('sentence-count-display').innerHTML = `✅ Imported ${speechLines.length} sentences`;
+            return true;
+        }
+        
+        // ==================== Reset to Default ====================
+        function resetToDefault() {
+            speechLines = [...defaultSpeechLines];
+            updateSpeechDisplay();
+            document.getElementById('sentence-count-display').innerHTML = `↺ Restored default script (${speechLines.length} sentences)`;
+            document.getElementById('script-input').value = '';
+        }
+        
+        // ==================== Update UI ====================
+        function updateSpeechDisplay() {
             const container = document.getElementById('speech-container');
             container.innerHTML = '';
             sentenceElements = [];
@@ -278,30 +414,59 @@
                 sentenceElements.push(div);
             });
             
-            // Highlight first sentence
-            jumpToSentence(0);
+            // Reset to first sentence
+            currentIndex = 0;
+            consecutiveMatches = 0;
+            matchScore = 0;
+            lastJumpTime = Date.now();
+            
+            if (sentenceElements.length > 0) {
+                sentenceElements[0].classList.add('highlight');
+                for (let i = 1; i < sentenceElements.length; i++) {
+                    sentenceElements[i].classList.add('passed');
+                }
+                sentenceElements[0].classList.remove('passed');
+                
+                if (sentenceElements.length > 1) {
+                    sentenceElements[1].classList.add('next');
+                }
+            }
+            
+            document.getElementById('current-sentence').textContent = '1';
+            document.getElementById('match-fill').style.width = '0%';
+            document.getElementById('match-text').textContent = '0%';
+            
+            container.scrollTop = 0;
         }
+        
+        // ==================== State Variables ====================
+        let sentenceElements = [];
+        let recognition = null;
+        let isListening = false;
+        let currentIndex = 0;
+        let matchScore = 0;
+        let consecutiveMatches = 0;
+        let lastJumpTime = 0;
+        
+        const JUMP_COOLDOWN = 1500;
+        const MATCH_THRESHOLD = 0.5;
         
         // ==================== Jump to Sentence ====================
         function jumpToSentence(index) {
             if (index < 0 || index >= sentenceElements.length) return;
             if (index === currentIndex) return;
             
-            // Clear all special classes
             sentenceElements.forEach(el => {
                 el.classList.remove('highlight', 'passed', 'next', 'tracking');
             });
             
-            // Highlight current sentence
             sentenceElements[index].classList.add('highlight');
             
-            // Mark passed sentences
             for (let i = 0; i < index; i++) {
                 sentenceElements[i].classList.add('passed');
             }
             
-            // Mark next sentence
-            if (index < speechLines.length - 1) {
+            if (index < sentenceElements.length - 1) {
                 sentenceElements[index + 1].classList.add('next');
             }
             
@@ -309,10 +474,8 @@
             lastJumpTime = Date.now();
             consecutiveMatches = 0;
             
-            // Update display
             document.getElementById('current-sentence').textContent = index + 1;
             
-            // Scroll to current sentence
             sentenceElements[index].scrollIntoView({
                 block: 'center',
                 behavior: 'smooth'
@@ -328,13 +491,11 @@
             const nextSentence = speechLines[currentIndex + 1].toLowerCase();
             const cleanTranscript = transcript.toLowerCase();
             
-            // Extract keywords
             const nextKeywords = nextSentence.split(' ').filter(w => w.length > 3);
             const transcriptWords = cleanTranscript.split(' ').filter(w => w.length > 2);
             
             if (nextKeywords.length === 0 || transcriptWords.length === 0) return false;
             
-            // Calculate match score
             let matches = 0;
             
             for (let keyword of nextKeywords) {
@@ -355,23 +516,18 @@
             const score = matches / (nextKeywords.length * 2);
             matchScore = score;
             
-            // Update progress bar
             document.getElementById('match-fill').style.width = (score * 100) + '%';
             document.getElementById('match-text').textContent = Math.round(score * 100) + '%';
             
-            // If score exceeds threshold
             if (score > MATCH_THRESHOLD) {
                 consecutiveMatches++;
                 
-                // Mark tracking
                 sentenceElements.forEach(el => el.classList.remove('tracking'));
                 if (currentIndex < speechLines.length - 1) {
                     sentenceElements[currentIndex + 1].classList.add('tracking');
                 }
                 
-                // Jump if 2 consecutive matches or high score
                 if (consecutiveMatches >= 2 || score > 0.8) {
-                    // Check cooldown
                     if (Date.now() - lastJumpTime > JUMP_COOLDOWN) {
                         jumpToSentence(currentIndex + 1);
                         return true;
@@ -400,7 +556,6 @@
             recognition.lang = 'en-US';
             
             recognition.onresult = function(event) {
-                // Get latest result
                 let latestTranscript = '';
                 for (let i = event.results.length - 1; i >= 0; i--) {
                     latestTranscript = event.results[i][0].transcript;
@@ -409,11 +564,9 @@
                 
                 if (!latestTranscript) return;
                 
-                // Display recognized text
                 document.getElementById('recognized-text').textContent = latestTranscript;
                 document.getElementById('status-text').textContent = 'Listening...';
                 
-                // Real-time matching
                 matchWithNextSentence(latestTranscript);
             };
             
@@ -440,7 +593,6 @@
             return true;
         }
         
-        // ==================== Update Mic Status ====================
         function updateMicStatus(listening) {
             isListening = listening;
             const micIcon = document.getElementById('mic-icon');
@@ -460,7 +612,6 @@
             }
         }
         
-        // ==================== Start ====================
         function startListening() {
             if (!recognition) {
                 if (!initRecognition()) return;
@@ -474,7 +625,6 @@
             }
         }
         
-        // ==================== Stop ====================
         function stopListening() {
             if (recognition) {
                 try {
@@ -484,31 +634,56 @@
             updateMicStatus(false);
         }
         
-        // ==================== Reset ====================
         function resetToFirst() {
             stopListening();
-            jumpToSentence(0);
+            if (sentenceElements.length > 0) {
+                jumpToSentence(0);
+            }
             matchScore = 0;
             consecutiveMatches = 0;
             document.getElementById('match-fill').style.width = '0%';
             document.getElementById('match-text').textContent = '0%';
         }
         
-        // ==================== Force Next ====================
         function forceNext() {
             if (currentIndex < speechLines.length - 1) {
                 jumpToSentence(currentIndex + 1);
             }
         }
         
-        // ==================== Bind Events ====================
+        // ==================== Event Listeners ====================
+        document.getElementById('import-header').addEventListener('click', function() {
+            const content = document.getElementById('import-content');
+            const arrow = this.querySelector('span:last-child');
+            content.classList.toggle('show');
+            arrow.textContent = content.classList.contains('show') ? '▲' : '▼';
+        });
+        
+        document.getElementById('import-btn').addEventListener('click', function() {
+            const text = document.getElementById('script-input').value;
+            if (text.trim()) {
+                importScript(text);
+            } else {
+                alert('Please paste your script first');
+            }
+        });
+        
+        document.getElementById('reset-default-btn').addEventListener('click', function() {
+            resetToDefault();
+        });
+        
         document.getElementById('start-btn').addEventListener('click', startListening);
         document.getElementById('stop-btn').addEventListener('click', stopListening);
         document.getElementById('reset-btn').addEventListener('click', resetToFirst);
         document.getElementById('force-next').addEventListener('click', forceNext);
         
-        // ==================== Start ====================
-        initSpeech();
+        // ==================== Initialize ====================
+        function init() {
+            speechLines = [...defaultSpeechLines];
+            updateSpeechDisplay();
+        }
+        
+        init();
     </script>
 </body>
 </html>
